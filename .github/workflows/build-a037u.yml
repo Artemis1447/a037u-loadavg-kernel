@@ -1,0 +1,74 @@
+name: Build A037U kernel (load average fix)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      ARCH: arm64
+      ANDROID_MAJOR_VERSION: r
+      MAKE_ARGS: O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- KCFLAGS=-Wno-error CONFIG_SECTION_MISMATCH_WARN_ONLY=y
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a037u-build
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential cpio curl flex git libssl-dev libelf-dev \
+            zip unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+            gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
+
+      - name: Setup clang r383902
+        run: |
+          git clone --depth=1 --filter=blob:none --sparse -b android11-release \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 clang_pb
+          cd clang_pb
+          git sparse-checkout set clang-r383902
+          echo "$PWD/clang-r383902/bin" >> "$GITHUB_PATH"
+          "$PWD/clang-r383902/bin/clang" --version
+
+      - name: Apply load average patch
+        run: git apply --verbose patches/loadavg-kthread.patch
+
+      - name: Configure from device
+        run: |
+          mkdir -p out
+          cp config_a037u.txt out/.config
+          scripts/config --file out/.config --set-str LOCALVERSION "-27242513-abA037USQSBDYI1" -d LOCALVERSION_AUTO
+          make $MAKE_ARGS olddefconfig
+          grep -E '^CONFIG_LOCALVERSION|^# CONFIG_LOCALVERSION_AUTO' out/.config
+
+      - name: Build kernel
+        run: make $MAKE_ARGS -j"$(nproc)" 2>&1 | tee build.log
+
+      - name: Verify vermagic
+        run: |
+          REL=$(cat out/include/config/kernel.release)
+          echo "kernel.release=$REL"
+          test "$REL" = "4.19.191-27242513-abA037USQSBDYI1"
+
+      - name: Collect results
+        if: always()
+        run: |
+          mkdir -p result
+          cp out/arch/arm64/boot/Image* result/ 2>/dev/null || true
+          cp out/.config result/config_used 2>/dev/null || true
+          cp out/include/config/kernel.release result/ 2>/dev/null || true
+          cp build.log result/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a037u-kernel-loadavg
+          path: result/
+          if-no-files-found: error
