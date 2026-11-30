@@ -44,7 +44,12 @@ jobs:
           "$PWD/clang-r383902/bin/clang" --version
 
       - name: Apply load average patch
-        run: cd kernel && git apply --verbose ../meta/patches/loadavg-kthread.patch
+        run: |
+          cd kernel
+          git apply --verbose ../meta/patches/loadavg-kthread.patch
+          git add -A
+          git -c user.name=builder -c user.email=builder@local commit -m "loadavg: exclude kernel threads from load" | tail -2
+          test -z "$(git status --porcelain)"
 
       - name: Configure from device
         run: |
