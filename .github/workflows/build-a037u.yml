@@ -20,6 +20,31 @@ jobs:
         with:
           ref: a037u-build
 
+      - name: Restore missing vendor drivers
+        run: |
+          git clone --depth=1 --filter=blob:none --sparse -b main \
+            https://github.com/physwizz/A055f.git donor
+          cd donor
+          git sparse-checkout set \
+            drivers/misc/mediatek/imgsensor/src/common/v1/n23_hi1336_rear_txd_mipi_raw \
+            drivers/misc/mediatek/imgsensor/src/common/v1/n23_hi1336_rear_st_mipi_raw \
+            drivers/misc/mediatek/imgsensor/src/common/v1/n23_sc500cs_front_txd_mipi_raw \
+            drivers/misc/mediatek/imgsensor/src/common/v1/n23_gc5035_front_ly_mipi_raw \
+            drivers/misc/mediatek/imgsensor/src/common/v1/n23_bf2253_dep_lh_mipi_raw \
+            drivers/misc/mediatek/imgsensor/src/common/v1/n23_sc201cs_dep_cxt_mipi_mono \
+            drivers/misc/mediatek/imgsensor/src/common/v1/n23_c2515_dep_sj_mipi_mono \
+            drivers/misc/mediatek/imgsensor/src/common/v1/n23_bf2253_micro_cxt_mipi_raw \
+            drivers/misc/mediatek/imgsensor/src/common/v1/n23_sc201cs_micro_lhyx_mipi_raw \
+            drivers/misc/mediatek/lcm/ili9882q_dsi_vdo_hdp_ctc_txd \
+            drivers/misc/mediatek/lcm/ili9882q10_dsi_vdo_hdp_ctc_txd \
+            drivers/misc/mediatek/lcm/incl9911c_dsi_vdo_hdp_huajiacai_dijing \
+            drivers/misc/mediatek/lcm/ft8006s_dsi_vdo_hdp_boe_skyworth \
+            drivers/misc/mediatek/lcm/virtual_dsi_vdo_default
+          cd ..
+          cp -r donor/drivers/misc/mediatek/imgsensor/src/common/v1/n23_* drivers/misc/mediatek/imgsensor/src/common/v1/
+          cp -r donor/drivers/misc/mediatek/lcm/* drivers/misc/mediatek/lcm/
+          echo "restored sensors=$(ls -d drivers/misc/mediatek/imgsensor/src/common/v1/n23_* | wc -l) lcm panels=$(ls drivers/misc/mediatek/lcm | wc -l)"
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -46,7 +71,6 @@ jobs:
           cp config_a037u.txt out/.config
           scripts/config --file out/.config --set-str LOCALVERSION "-27242513-abA037USQSBDYI1" -d LOCALVERSION_AUTO
           make $MAKE_ARGS olddefconfig
-          scripts/config --file out/.config --set-str CUSTOM_KERNEL_IMGSENSOR ""
           grep -E '^CONFIG_LOCALVERSION|^# CONFIG_LOCALVERSION_AUTO|^CONFIG_CUSTOM_KERNEL_IMGSENSOR' out/.config
 
       - name: Build kernel
