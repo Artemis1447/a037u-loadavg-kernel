@@ -19,31 +19,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: a037u-build
+          path: meta
 
-      - name: Restore missing vendor drivers
+      - name: Get complete Samsung mt6765 source
         run: |
-          git clone --depth=1 --filter=blob:none --sparse -b main \
-            https://github.com/physwizz/A055f.git donor
-          cd donor
-          git sparse-checkout set \
-            drivers/misc/mediatek/imgsensor/src/common/v1/n23_hi1336_rear_txd_mipi_raw \
-            drivers/misc/mediatek/imgsensor/src/common/v1/n23_hi1336_rear_st_mipi_raw \
-            drivers/misc/mediatek/imgsensor/src/common/v1/n23_sc500cs_front_txd_mipi_raw \
-            drivers/misc/mediatek/imgsensor/src/common/v1/n23_gc5035_front_ly_mipi_raw \
-            drivers/misc/mediatek/imgsensor/src/common/v1/n23_bf2253_dep_lh_mipi_raw \
-            drivers/misc/mediatek/imgsensor/src/common/v1/n23_sc201cs_dep_cxt_mipi_mono \
-            drivers/misc/mediatek/imgsensor/src/common/v1/n23_c2515_dep_sj_mipi_mono \
-            drivers/misc/mediatek/imgsensor/src/common/v1/n23_bf2253_micro_cxt_mipi_raw \
-            drivers/misc/mediatek/imgsensor/src/common/v1/n23_sc201cs_micro_lhyx_mipi_raw \
-            drivers/misc/mediatek/lcm/ili9882q_dsi_vdo_hdp_ctc_txd \
-            drivers/misc/mediatek/lcm/ili9882q10_dsi_vdo_hdp_ctc_txd \
-            drivers/misc/mediatek/lcm/incl9911c_dsi_vdo_hdp_huajiacai_dijing \
-            drivers/misc/mediatek/lcm/ft8006s_dsi_vdo_hdp_boe_skyworth \
-            drivers/misc/mediatek/lcm/virtual_dsi_vdo_default
-          cd ..
-          cp -r donor/drivers/misc/mediatek/imgsensor/src/common/v1/n23_* drivers/misc/mediatek/imgsensor/src/common/v1/
-          cp -r donor/drivers/misc/mediatek/lcm/* drivers/misc/mediatek/lcm/
-          echo "restored sensors=$(ls -d drivers/misc/mediatek/imgsensor/src/common/v1/n23_* | wc -l) lcm panels=$(ls drivers/misc/mediatek/lcm | wc -l)"
+          git clone --depth=1 -b main https://github.com/physwizz/A055f.git kernel
+          echo "kernel version: $(grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' kernel/Makefile | tr '\n' ' ')"
 
       - name: Install build dependencies
         run: |
@@ -63,21 +44,23 @@ jobs:
           "$PWD/clang-r383902/bin/clang" --version
 
       - name: Apply load average patch
-        run: git apply --verbose patches/loadavg-kthread.patch
+        run: cd kernel && git apply --verbose ../meta/patches/loadavg-kthread.patch
 
       - name: Configure from device
         run: |
+          cd kernel
           mkdir -p out
-          cp config_a037u.txt out/.config
+          cp ../meta/config_a037u.txt out/.config
           scripts/config --file out/.config --set-str LOCALVERSION "-27242513-abA037USQSBDYI1" -d LOCALVERSION_AUTO
           make $MAKE_ARGS olddefconfig
-          grep -E '^CONFIG_LOCALVERSION|^# CONFIG_LOCALVERSION_AUTO|^CONFIG_CUSTOM_KERNEL_IMGSENSOR' out/.config
+          grep -E '^CONFIG_LOCALVERSION|^# CONFIG_LOCALVERSION_AUTO|^CONFIG_CUSTOM_KERNEL_IMGSENSOR|^CONFIG_CUSTOM_KERNEL_LCM' out/.config
 
       - name: Build kernel
-        run: make $MAKE_ARGS -j"$(nproc)" 2>&1 | tee build.log
+        run: cd kernel && make $MAKE_ARGS -j"$(nproc)" 2>&1 | tee ../build.log
 
       - name: Verify vermagic
         run: |
+          cd kernel
           REL=$(cat out/include/config/kernel.release)
           echo "kernel.release=$REL"
           test "$REL" = "4.19.191-27242513-abA037USQSBDYI1"
@@ -86,9 +69,9 @@ jobs:
         if: always()
         run: |
           mkdir -p result
-          cp out/arch/arm64/boot/Image* result/ 2>/dev/null || true
-          cp out/.config result/config_used 2>/dev/null || true
-          cp out/include/config/kernel.release result/ 2>/dev/null || true
+          cp kernel/out/arch/arm64/boot/Image* result/ 2>/dev/null || true
+          cp kernel/out/.config result/config_used 2>/dev/null || true
+          cp kernel/out/include/config/kernel.release result/ 2>/dev/null || true
           cp build.log result/ 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
