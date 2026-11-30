@@ -46,7 +46,8 @@ jobs:
           cp config_a037u.txt out/.config
           scripts/config --file out/.config --set-str LOCALVERSION "-27242513-abA037USQSBDYI1" -d LOCALVERSION_AUTO
           make $MAKE_ARGS olddefconfig
-          grep -E '^CONFIG_LOCALVERSION|^# CONFIG_LOCALVERSION_AUTO' out/.config
+          scripts/config --file out/.config --set-str CUSTOM_KERNEL_IMGSENSOR ""
+          grep -E '^CONFIG_LOCALVERSION|^# CONFIG_LOCALVERSION_AUTO|^CONFIG_CUSTOM_KERNEL_IMGSENSOR' out/.config
 
       - name: Build kernel
         run: make $MAKE_ARGS -j"$(nproc)" 2>&1 | tee build.log
